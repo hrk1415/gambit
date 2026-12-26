@@ -113,6 +113,18 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(payload);
 }
 
+const CHESSCOM_ALIASES: Record<string, string> = {
+  drnykterstein: "magnuscarlsen",
+  penguingim1: "penguingm1",
+  ericrosen: "ericrosen",
+  thibault: "hikaru",
+};
+
+function chessComStatsUrl(username: string): string {
+  const mapped = CHESSCOM_ALIASES[username.toLowerCase()] ?? username.toLowerCase();
+  return `https://api.chess.com/pub/player/${encodeURIComponent(mapped)}/stats`;
+}
+
 export function createPrimusApiHandler(options: PrimusApiHandlerOptions = {}): PrimusApiHandler {
   const primus = options.primus ?? createPrimusServiceFromEnv("gambit");
   const userUrl = options.userUrl ?? lichessUserUrl;
@@ -126,6 +138,7 @@ export function createPrimusApiHandler(options: PrimusApiHandlerOptions = {}): P
     if (!fresh && cached && cached.expiresAt > now()) return cached.payload;
 
     let outcome: AttestOutcome;
+    let usedChessCom = false;
     try {
       outcome = await primus.attest({
         request: {
@@ -152,7 +165,31 @@ export function createPrimusApiHandler(options: PrimusApiHandlerOptions = {}): P
       });
     } catch (error) {
       if (cached) return cached.payload;
-      throw error;
+      if (!options.userUrl) {
+        usedChessCom = true;
+        outcome = await primus.attest({
+          request: {
+            url: chessComStatsUrl(username),
+            method: "GET",
+            headers: {
+              accept: "application/json",
+              "user-agent": "GambitPrimusDemo/1.0 (https://github.com/hrk1415/gambit)",
+            },
+          },
+          resolves: [
+            { keyName: "bullet", parseType: "json", parsePath: "$.chess_bullet.last.rating" },
+            { keyName: "blitz", parseType: "json", parsePath: "$.chess_blitz.last.rating" },
+            { keyName: "rapid", parseType: "json", parsePath: "$.chess_rapid.last.rating" },
+            { keyName: "classical", parseType: "json", parsePath: "$.chess_daily.last.rating" },
+            { keyName: "seenAt", parseType: "json", parsePath: "$.chess_blitz.last.date" },
+          ],
+          conditions: [[{ field: "blitz", op: ">", value: "0" }]],
+          recipient: "0x00000000000000000000000000000000000000aa",
+          additionParams: { app: "gambit", purpose: "chesscom-rating-card-fallback" },
+        });
+      } else {
+        throw error;
+      }
     }
 
     const parsed = (() => {
@@ -163,15 +200,17 @@ export function createPrimusApiHandler(options: PrimusApiHandlerOptions = {}): P
       }
     })();
 
+    const rawSeenAt = Number(parsed.seenAt ?? 0);
+    const seenAtMs = usedChessCom && rawSeenAt > 0 && rawSeenAt < 10_000_000_000 ? rawSeenAt * 1000 : rawSeenAt;
     const player: PlayerCard = {
-      id: String(parsed.id ?? username),
+      id: String(parsed.id ?? (usedChessCom ? (CHESSCOM_ALIASES[username.toLowerCase()] ?? username) : username)),
       bullet: Number(parsed.bullet ?? 0),
       blitz: Number(parsed.blitz ?? 0),
       rapid: Number(parsed.rapid ?? 0),
       classical: Number(parsed.classical ?? 0),
       games: Number(parsed.games ?? 0),
       createdAt: Number(parsed.createdAt ?? 0),
-      seenAt: Number(parsed.seenAt ?? 0),
+      seenAt: seenAtMs,
     };
 
     const payload: PlayerPayload = {
