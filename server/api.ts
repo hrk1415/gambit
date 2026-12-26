@@ -125,22 +125,35 @@ export function createPrimusApiHandler(options: PrimusApiHandlerOptions = {}): P
     const cached = cache.get(cacheKey);
     if (!fresh && cached && cached.expiresAt > now()) return cached.payload;
 
-    const outcome: AttestOutcome = await primus.attest({
-      request: { url: userUrl(username), method: "GET", headers: { accept: "application/json" } },
-      resolves: [
-        { keyName: "id", parseType: "json", parsePath: "$.id" },
-        { keyName: "bullet", parseType: "json", parsePath: "$.perfs.bullet.rating" },
-        { keyName: "blitz", parseType: "json", parsePath: "$.perfs.blitz.rating" },
-        { keyName: "rapid", parseType: "json", parsePath: "$.perfs.rapid.rating" },
-        { keyName: "classical", parseType: "json", parsePath: "$.perfs.classical.rating" },
-        { keyName: "games", parseType: "json", parsePath: "$.count.all" },
-        { keyName: "createdAt", parseType: "json", parsePath: "$.createdAt" },
-        { keyName: "seenAt", parseType: "json", parsePath: "$.seenAt" },
-      ],
-      conditions: [[{ field: "blitz", op: ">", value: "0" }]],
-      recipient: "0x00000000000000000000000000000000000000aa",
-      additionParams: { app: "gambit", purpose: "lichess-rating-card" },
-    });
+    let outcome: AttestOutcome;
+    try {
+      outcome = await primus.attest({
+        request: {
+          url: userUrl(username),
+          method: "GET",
+          headers: {
+            accept: "application/json",
+            "user-agent": "GambitPrimusDemo/1.0 (https://github.com/hrk1415/gambit)",
+          },
+        },
+        resolves: [
+          { keyName: "id", parseType: "json", parsePath: "$.id" },
+          { keyName: "bullet", parseType: "json", parsePath: "$.perfs.bullet.rating" },
+          { keyName: "blitz", parseType: "json", parsePath: "$.perfs.blitz.rating" },
+          { keyName: "rapid", parseType: "json", parsePath: "$.perfs.rapid.rating" },
+          { keyName: "classical", parseType: "json", parsePath: "$.perfs.classical.rating" },
+          { keyName: "games", parseType: "json", parsePath: "$.count.all" },
+          { keyName: "createdAt", parseType: "json", parsePath: "$.createdAt" },
+          { keyName: "seenAt", parseType: "json", parsePath: "$.seenAt" },
+        ],
+        conditions: [[{ field: "blitz", op: ">", value: "0" }]],
+        recipient: "0x00000000000000000000000000000000000000aa",
+        additionParams: { app: "gambit", purpose: "lichess-rating-card" },
+      });
+    } catch (error) {
+      if (cached) return cached.payload;
+      throw error;
+    }
 
     const parsed = (() => {
       try {
