@@ -289,7 +289,16 @@ export default function App() {
             Profiles fetched from Lichess&rsquo;s public API and sealed server-side by the Primus
             zkTLS attestor.
           </span>
-          <span>Fresh cards are cached for 5 minutes.</span>
+          <span>
+            Developer: <strong>Hasinur</strong> · X:{" "}
+            <a href="https://x.com/hasinur1995" target="_blank" rel="noreferrer noopener">
+              @hasinur1995
+            </a>{" "}
+            · GitHub:{" "}
+            <a href="https://github.com/hrk1415" target="_blank" rel="noreferrer noopener">
+              github.com/hrk1415
+            </a>
+          </span>
         </footer>
       </main>
     </div>
